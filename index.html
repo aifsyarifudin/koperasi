@@ -247,6 +247,30 @@
 
     <!-- 4. MODUL KAS & PENGELUARAN -->
     <main id="menu-kas" class="hidden max-w-6xl w-full mx-auto p-3 space-y-3">
+        <!-- Ringkasan Kas Otomatis & Rekapan Laba -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                <p class="text-xs text-slate-500 font-medium">Kas Masuk Penjualan</p>
+                <p id="kas-masuk-trx" class="text-lg font-bold text-emerald-600 mt-1">Rp 0</p>
+                <p class="text-[11px] text-slate-400 mt-0.5">Otomatis dari transaksi</p>
+            </div>
+            <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                <p class="text-xs text-slate-500 font-medium">Kas Manual & Biaya</p>
+                <p id="kas-manual-net" class="text-lg font-bold text-slate-900 mt-1">Rp 0</p>
+                <p id="kas-manual-detail" class="text-[11px] text-slate-400 mt-0.5">Masuk: Rp 0 • Keluar: Rp 0</p>
+            </div>
+            <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                <p class="text-xs text-slate-500 font-medium">Saldo Kas Saat Ini</p>
+                <p id="kas-saldo-bersih" class="text-lg font-bold text-indigo-600 mt-1">Rp 0</p>
+                <p class="text-[11px] text-slate-400 mt-0.5">Uang kas siap pakai</p>
+            </div>
+            <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                <p class="text-xs text-slate-500 font-medium">Rekapan Laba Bersih</p>
+                <p id="kas-rekapan-laba" class="text-lg font-bold text-emerald-700 mt-1">Rp 0</p>
+                <p id="kas-rekapan-kotor" class="text-[11px] text-slate-400 mt-0.5">Laba Kotor: Rp 0</p>
+            </div>
+        </div>
+
         <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
             <h2 class="font-bold text-slate-800 mb-3">Catat Kas Masuk / Pengeluaran Operasional</h2>
             <form onsubmit="simpanKas(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
@@ -263,7 +287,17 @@
         </div>
 
         <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
-            <h3 class="font-bold text-slate-700 text-sm mb-2">Mutasi Kas Manual</h3>
+            <div class="flex flex-wrap justify-between items-center gap-2 mb-2">
+                <div>
+                    <h3 class="font-bold text-slate-700 text-sm">Arus Kas Otomatis & Manual</h3>
+                    <p class="text-[11px] text-slate-500">Setiap transaksi masuk otomatis tercatat di sini bersama kas manual</p>
+                </div>
+                <select id="filter-sumber-kas" onchange="renderKas()" class="px-3 py-1.5 border border-slate-300 rounded-xl text-xs font-semibold bg-white">
+                    <option value="SEMUA">Semua Arus Kas</option>
+                    <option value="TRANSAKSI">Otomatis dari Transaksi</option>
+                    <option value="MANUAL">Kas Manual & Biaya</option>
+                </select>
+            </div>
             <div id="list-kas" class="divide-y divide-slate-100 text-sm"></div>
         </div>
     </main>
@@ -400,6 +434,32 @@
         let keranjang = [];
         let transaksiTerakhir = null;
         let sedangSync = false;
+
+        function hitungRingkasanKeuangan() {
+            const omzet = state.transaksi.reduce((s, t) => s + Number(t.total || 0), 0);
+            const modalTerjual = state.transaksi.reduce((s, t) => s + Number(t.modal || 0), 0);
+            const piutang = state.transaksi.reduce((s, t) => s + Number(t.sisaPiutang ?? t.sisa_piutang ?? 0), 0);
+            const kasMasukTransaksi = state.transaksi.reduce((s, t) => s + Math.min(Number(t.total || 0), Number(t.bayar || 0)), 0);
+
+            const pengeluaran = state.kas.filter(k => k.jenis === 'Pengeluaran').reduce((s, k) => s + Number(k.nominal || 0), 0);
+            const kasMasukManual = state.kas.filter(k => k.jenis === 'Kas Masuk').reduce((s, k) => s + Number(k.nominal || 0), 0);
+
+            const labaKotor = omzet - modalTerjual;
+            const labaBersih = labaKotor - pengeluaran;
+            const saldoKas = (kasMasukTransaksi + kasMasukManual) - pengeluaran;
+
+            return {
+                omzet,
+                modalTerjual,
+                piutang,
+                kasMasukTransaksi,
+                pengeluaran,
+                kasMasukManual,
+                labaKotor,
+                labaBersih,
+                saldoKas
+            };
+        }
 
         function normalisasiNomorWA(rawNo) {
             if (!rawNo) return '';
@@ -1171,19 +1231,65 @@
         }
 
         function renderKas() {
+            const ringkasan = hitungRingkasanKeuangan();
+            const manualNet = ringkasan.kasMasukManual - ringkasan.pengeluaran;
+
+            document.getElementById('kas-masuk-trx').innerText = rupiah(ringkasan.kasMasukTransaksi);
+            document.getElementById('kas-manual-net').innerText = `${manualNet >= 0 ? '+' : '-'} ${rupiah(Math.abs(manualNet))}`;
+            document.getElementById('kas-manual-detail').innerText = `Masuk: ${rupiah(ringkasan.kasMasukManual)} • Keluar: ${rupiah(ringkasan.pengeluaran)}`;
+            document.getElementById('kas-saldo-bersih').innerText = rupiah(ringkasan.saldoKas);
+            document.getElementById('kas-rekapan-laba').innerText = rupiah(ringkasan.labaBersih);
+            document.getElementById('kas-rekapan-kotor').innerText = `Laba Kotor: ${rupiah(ringkasan.labaKotor)}`;
+
+            const filter = document.getElementById('filter-sumber-kas')?.value || 'SEMUA';
+            const arusKas = [];
+
+            state.transaksi.forEach((t, idx) => {
+                const uangMasuk = Math.min(Number(t.total || 0), Number(t.bayar || 0));
+                const labaTrx = Number(t.total || 0) - Number(t.modal || 0);
+                if (uangMasuk > 0) {
+                    arusKas.push({
+                        sumber: 'TRANSAKSI',
+                        sortKey: Number(String(t.no || '').replace(/\D/g, '')) || (1000000 - idx),
+                        waktu: t.tanggal || '-',
+                        judul: `Penjualan ${t.no} (${t.pelanggan || 'Umum'})`,
+                        badge: `Otomatis • ${t.metode || 'Tunai'} • Laba ${rupiah(labaTrx)}`,
+                        nominal: uangMasuk,
+                        arah: 'MASUK'
+                    });
+                }
+            });
+
+            state.kas.forEach((k, idx) => {
+                arusKas.push({
+                    sumber: 'MANUAL',
+                    sortKey: Number(k.id) || (1000000 - idx),
+                    waktu: k.waktu || '-',
+                    judul: k.ket || 'Kas Manual',
+                    badge: `Manual • ${k.jenis}`,
+                    nominal: Number(k.nominal || 0),
+                    arah: k.jenis === 'Kas Masuk' ? 'MASUK' : 'KELUAR'
+                });
+            });
+
+            const tersaring = arusKas
+                .filter(item => filter === 'SEMUA' || item.sumber === filter)
+                .sort((a, b) => b.sortKey - a.sortKey);
+
             const box = document.getElementById('list-kas');
-            if (state.kas.length === 0) {
-                box.innerHTML = `<div class="py-6 text-center text-xs text-slate-400">Belum ada catatan kas manual</div>`;
+            if (tersaring.length === 0) {
+                box.innerHTML = `<div class="py-6 text-center text-xs text-slate-400">Belum ada catatan arus kas</div>`;
                 return;
             }
-            box.innerHTML = state.kas.map(k => `
-                <div class="py-2.5 flex justify-between items-center">
+
+            box.innerHTML = tersaring.map(item => `
+                <div class="py-2.5 flex justify-between items-center gap-2">
                     <div>
-                        <div class="font-semibold text-slate-800">${k.ket}</div>
-                        <div class="text-xs text-slate-400">${k.waktu} • ${k.jenis}</div>
+                        <div class="font-semibold text-slate-800">${item.judul}</div>
+                        <div class="text-xs text-slate-400">${item.waktu} • ${item.badge}</div>
                     </div>
-                    <div class="font-bold ${k.jenis === 'Kas Masuk' ? 'text-emerald-600' : 'text-rose-600'}">
-                        ${k.jenis === 'Kas Masuk' ? '+' : '-'} ${rupiah(k.nominal)}
+                    <div class="font-bold text-right ${item.arah === 'MASUK' ? 'text-emerald-600' : 'text-rose-600'}">
+                        ${item.arah === 'MASUK' ? '+' : '-'} ${rupiah(item.nominal)}
                     </div>
                 </div>
             `).join('');
@@ -1191,20 +1297,12 @@
 
         // LAPORAN, BACKUP & RESET AMAN
         function renderLaporan() {
-            const omzet = state.transaksi.reduce((s, t) => s + t.total, 0);
-            const modalTerjual = state.transaksi.reduce((s, t) => s + (t.modal || 0), 0);
-            const piutang = state.transaksi.reduce((s, t) => s + (t.sisaPiutang || 0), 0);
-            const pengeluaran = state.kas.filter(k => k.jenis === 'Pengeluaran').reduce((s, k) => s + k.nominal, 0);
-            const kasMasuk = state.kas.filter(k => k.jenis === 'Kas Masuk').reduce((s, k) => s + k.nominal, 0);
-            const bayarMasuk = state.transaksi.reduce((s, t) => s + Math.min(t.total, t.bayar || 0), 0);
+            const ringkasan = hitungRingkasanKeuangan();
 
-            const labaBersih = (omzet - modalTerjual) - pengeluaran;
-            const saldoKas = (bayarMasuk + kasMasuk) - pengeluaran;
-
-            document.getElementById('lap-omzet').innerText = rupiah(omzet);
-            document.getElementById('lap-laba').innerText = rupiah(labaBersih);
-            document.getElementById('lap-piutang').innerText = rupiah(piutang);
-            document.getElementById('lap-kas').innerText = rupiah(saldoKas);
+            document.getElementById('lap-omzet').innerText = rupiah(ringkasan.omzet);
+            document.getElementById('lap-laba').innerText = rupiah(ringkasan.labaBersih);
+            document.getElementById('lap-piutang').innerText = rupiah(ringkasan.piutang);
+            document.getElementById('lap-kas').innerText = rupiah(ringkasan.saldoKas);
 
             const rekapProduk = {};
             state.transaksi.forEach(t => {
