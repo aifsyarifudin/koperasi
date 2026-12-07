@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GriyoStyle POS - Kasir & Cashflow</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+        body { font-family: 'Plus Jakarta Sans', sans-serif; }
+
+        @media print {
+            body * { visibility: hidden; }
+            #area-struk, #area-struk * { visibility: visible; }
+            #area-struk {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 58mm;
+                padding: 2mm;
+                font-family: monospace;
+                font-size: 11px;
+                color: #000;
+            }
+            @page { margin: 0; size: auto; }
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col">
+
+    <!-- Top Header -->
+    <header class="bg-slate-900 text-white px-4 py-3 shadow flex flex-wrap justify-between items-center gap-2 sticky top-0 z-20">
+        <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-emerald-500 flex items-center justify-center text-slate-950 font-bold">
+                <i class="fa-solid fa-store"></i>
+            </div>
+            <div>
+                <h1 class="font-bold text-base leading-tight">GRIYO<span class="text-emerald-400">KASIR</span></h1>
+                <p class="text-[11px] text-slate-400">POS • Cashflow • Piutang • Laporan</p>
+            </div>
+        </div>
+
+        <!-- 5 Menu Utama Ala Griyo POS -->
+        <nav class="flex flex-wrap gap-1.5 text-xs">
+            <button onclick="switchMenu('kasir')" id="nav-kasir" class="px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-bold transition">
+                <i class="fa-solid fa-cash-register mr-1"></i>Kasir
+            </button>
+            <button onclick="switchMenu('transaksi')" id="nav-transaksi" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium transition">
+                <i class="fa-solid fa-receipt mr-1"></i>Transaksi
+            </button>
+            <button onclick="switchMenu('produk')" id="nav-produk" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium transition">
+                <i class="fa-solid fa-boxes-stacked mr-1"></i>Produk
+            </button>
+            <button onclick="switchMenu('kas')" id="nav-kas" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium transition">
+                <i class="fa-solid fa-wallet mr-1"></i>Kas & Biaya
+            </button>
+            <button onclick="switchMenu('laporan')" id="nav-laporan" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium transition">
+                <i class="fa-solid fa-chart-line mr-1"></i>Laporan
+            </button>
+        </nav>
+    </header>
+
+    <!-- 1. MODUL KASIR -->
+    <main id="menu-kasir" class="flex-1 flex flex-col lg:flex-row max-w-7xl w-full mx-auto p-3 gap-3">
+        <!-- Katalog Produk -->
+        <section class="flex-1 bg-white rounded-2xl border border-slate-200 p-3 shadow-sm flex flex-col">
+            <div class="flex flex-wrap gap-2 mb-3">
+                <div class="relative flex-1 min-w-[200px]">
+                    <i class="fa-solid fa-search absolute left-3 top-2.5 text-slate-400 text-sm"></i>
+                    <input type="text" id="cari-barang" onkeyup="renderKatalog()" placeholder="Cari nama produk..."
+                        class="w-full pl-9 pr-3 py-1.5 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+                <input type="text" id="nama-pelanggan" placeholder="Nama Pelanggan (opsional)"
+                    class="px-3 py-1.5 border border-slate-300 rounded-xl text-sm w-full sm:w-52 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            </div>
+            <div id="grid-katalog" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 overflow-y-auto max-h-[68vh] pr-1"></div>
+        </section>
+
+        <!-- Keranjang & Pembayaran -->
+        <aside class="w-full lg:w-96 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between">
+            <div>
+                <div class="p-3 border-b border-slate-100 flex justify-between items-center">
+                    <h2 class="font-bold text-slate-800 text-sm"><i class="fa-solid fa-cart-shopping text-emerald-600 mr-1.5"></i>Nota Penjualan</h2>
+                    <button onclick="resetKeranjang()" class="text-xs text-rose-600 hover:underline font-medium">Kosongkan</button>
+                </div>
+                <div id="daftar-keranjang" class="p-3 space-y-2 max-h-64 overflow-y-auto"></div>
+            </div>
+
+            <div class="p-3.5 bg-slate-50 border-t border-slate-200 rounded-b-2xl space-y-2.5">
+                <div class="flex justify-between text-xs text-slate-600">
+                    <span>Jumlah Barang</span>
+                    <span id="summary-qty" class="font-bold">0 pcs</span>
+                </div>
+                <div class="flex justify-between text-base font-bold text-slate-900">
+                    <span>Total Tagihan</span>
+                    <span id="summary-total" class="text-emerald-600">Rp 0</span>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2 text-xs">
+                    <div>
+                        <label class="font-semibold text-slate-600 block mb-1">Metode</label>
+                        <select id="metode-bayar" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white font-medium">
+                            <option value="Tunai">Tunai</option>
+                            <option value="Transfer / QRIS">Transfer / QRIS</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="font-semibold text-slate-600 block mb-1">Status Bayar</label>
+                        <select id="status-bayar" onchange="hitungKembalian()" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white font-medium">
+                            <option value="Lunas">Lunas</option>
+                            <option value="Belum Lunas">Belum Lunas (Piutang)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2 text-xs">
+                    <div>
+                        <label class="font-semibold text-slate-600 block mb-1">Bayar / DP (Rp)</label>
+                        <input type="number" id="input-bayar" onkeyup="hitungKembalian()" placeholder="0"
+                            class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white font-bold text-slate-800">
+                    </div>
+                    <div>
+                        <label id="label-selisih" class="font-semibold text-slate-600 block mb-1">Kembalian</label>
+                        <div id="display-selisih" class="px-2.5 py-1.5 rounded-lg bg-slate-200 font-bold text-slate-800 text-right">Rp 0</div>
+                    </div>
+                </div>
+
+                <button onclick="simpanTransaksi()" class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm shadow transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-print"></i> SIMPAN & CETAK STRUK
+                </button>
+            </div>
+        </aside>
+    </main>
+
+    <!-- 2. MODUL TRANSAKSI & PIUTANG -->
+    <main id="menu-transaksi" class="hidden max-w-6xl w-full mx-auto p-3 space-y-3">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
+                <div>
+                    <h2 class="font-bold text-slate-800">Daftar Transaksi & Piutang</h2>
+                    <p class="text-xs text-slate-500">Pantau nota lunas maupun piutang pelanggan</p>
+                </div>
+                <select id="filter-status-trx" onchange="renderTransaksi()" class="px-3 py-1.5 border border-slate-300 rounded-xl text-xs font-semibold bg-white">
+                    <option value="SEMUA">Semua Status</option>
+                    <option value="Lunas">Lunas</option>
+                    <option value="Belum Lunas">Belum Lunas (Piutang)</option>
+                </select>
+            </div>
+            <div id="list-transaksi" class="divide-y divide-slate-100"></div>
+        </div>
+    </main>
+
+    <!-- 3. MODUL PRODUK & STOK -->
+    <main id="menu-produk" class="hidden max-w-6xl w-full mx-auto p-3 space-y-3">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <h2 class="font-bold text-slate-800 mb-3">Input / Edit Produk (Harga Modal & Jual)</h2>
+            <form onsubmit="simpanProduk(event)" class="grid grid-cols-1 sm:grid-cols-5 gap-2.5">
+                <input type="hidden" id="edit-prod-id">
+                <input type="text" id="p-nama" required placeholder="Nama Produk" class="px-3 py-2 border rounded-xl text-sm">
+                <input type="number" id="p-modal" required placeholder="Harga Modal (Rp)" class="px-3 py-2 border rounded-xl text-sm">
+                <input type="number" id="p-jual" required placeholder="Harga Jual (Rp)" class="px-3 py-2 border rounded-xl text-sm">
+                <input type="number" id="p-stok" required placeholder="Stok Awal" class="px-3 py-2 border rounded-xl text-sm">
+                <button type="submit" class="bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-xl py-2 text-sm transition">
+                    <i class="fa-solid fa-save mr-1"></i> Simpan Produk
+                </button>
+            </form>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                    <thead class="bg-slate-50 text-slate-600 border-b text-xs uppercase">
+                        <tr>
+                            <th class="p-3">Produk</th>
+                            <th class="p-3">Modal</th>
+                            <th class="p-3">Jual</th>
+                            <th class="p-3">Laba/pcs</th>
+                            <th class="p-3">Stok</th>
+                            <th class="p-3 text-right">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tabel-produk" class="divide-y divide-slate-100"></tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <!-- 4. MODUL KAS & PENGELUARAN -->
+    <main id="menu-kas" class="hidden max-w-6xl w-full mx-auto p-3 space-y-3">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <h2 class="font-bold text-slate-800 mb-3">Catat Kas Masuk / Pengeluaran Operasional</h2>
+            <form onsubmit="simpanKas(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                <select id="kas-jenis" class="px-3 py-2 border rounded-xl text-sm bg-white">
+                    <option value="Pengeluaran">Pengeluaran (-)</option>
+                    <option value="Kas Masuk">Kas Masuk (+)</option>
+                </select>
+                <input type="text" id="kas-ket" required placeholder="Keterangan (misal: Belanja plastik / Listrik)" class="px-3 py-2 border rounded-xl text-sm">
+                <input type="number" id="kas-nominal" required placeholder="Nominal (Rp)" class="px-3 py-2 border rounded-xl text-sm">
+                <button type="submit" class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl py-2 text-sm transition">
+                    <i class="fa-solid fa-plus mr-1"></i> Catat Kas
+                </button>
+            </form>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <h3 class="font-bold text-slate-700 text-sm mb-2">Mutasi Kas Manual</h3>
+            <div id="list-kas" class="divide-y divide-slate-100 text-sm"></div>
+        </div>
+    </main>
+
+    <!-- 5. MODUL LAPORAN & BACKUP -->
+    <main id="menu-laporan" class="hidden max-w-6xl w-full mx-auto p-3 space-y-3">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                <p class="text-xs text-slate-500 font-medium">Total Omzet</p>
+                <p id="lap-omzet" class="text-lg font-bold text-slate-900 mt-1">Rp 0</p>
+            </div>
+            <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                <p class="text-xs text-slate-500 font-medium">Estimasi Laba Bersih</p>
+                <p id="lap-laba" class="text-lg font-bold text-emerald-600 mt-1">Rp 0</p>
+            </div>
+            <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                <p class="text-xs text-slate-500 font-medium">Piutang Belum Lunas</p>
+                <p id="lap-piutang" class="text-lg font-bold text-rose-600 mt-1">Rp 0</p>
+            </div>
+            <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                <p class="text-xs text-slate-500 font-medium">Saldo Kas Bersih</p>
+                <p id="lap-kas" class="text-lg font-bold text-indigo-600 mt-1">Rp 0</p>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+            <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                <h3 class="font-bold text-slate-800 text-sm mb-3">Produk Terlaris</h3>
+                <div id="list-terlaris" class="space-y-2 text-sm"></div>
+            </div>
+
+            <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between">
+                <div>
+                    <h3 class="font-bold text-slate-800 text-sm mb-1">Backup & Restore Data (JSON)</h3>
+                    <p class="text-xs text-slate-500 mb-3">Simpan cadangan data produk, transaksi, dan kas secara berkala.</p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="exportJSON()" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-semibold">
+                        <i class="fa-solid fa-download mr-1"></i> Download Backup JSON
+                    </button>
+                    <label class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-xs font-semibold cursor-pointer border">
+                        <i class="fa-solid fa-upload mr-1"></i> Restore File JSON
+                        <input type="file" accept=".json" onchange="importJSON(event)" class="hidden">
+                    </label>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Area Struk Thermal -->
+    <div id="area-struk" class="hidden"></div>
+
+    <script>
+        const rupiah = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+
+        let state = {
+            produk: JSON.parse(localStorage.getItem('gs_produk')) || [
+                { id: 1, nama: 'Kopi Sachet', modal: 2000, jual: 3500, stok: 40 },
+                { id: 2, nama: 'Teh Botol', modal: 3000, jual: 5000, stok: 24 },
+                { id: 3, nama: 'Beras 5kg', modal: 62000, jual: 68000, stok: 15 },
+                { id: 4, nama: 'Minyak Goreng 1L', modal: 16000, jual: 18500, stok: 20 }
+            ],
+            transaksi: JSON.parse(localStorage.getItem('gs_transaksi')) || [],
+            kas: JSON.parse(localStorage.getItem('gs_kas')) || []
+        };
+
+        let keranjang = [];
+
+        function simpanState() {
+            localStorage.setItem('gs_produk', JSON.stringify(state.produk));
+            localStorage.setItem('gs_transaksi', JSON.stringify(state.transaksi));
+            localStorage.setItem('gs_kas', JSON.stringify(state.kas));
+        }
+
+        function switchMenu(namaMenu) {
+            ['kasir', 'transaksi', 'produk', 'kas', 'laporan'].forEach(m => {
+                document.getElementById('menu-' + m).classList.add('hidden');
+                document.getElementById('nav-' + m).className = "px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium transition";
+            });
+            document.getElementById('menu-' + namaMenu).classList.remove('hidden');
+            document.getElementById('nav-' + namaMenu).className = "px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-bold transition";
+
+            if (namaMenu === 'kasir') renderKatalog();
+            if (namaMenu === 'transaksi') renderTransaksi();
+            if (namaMenu === 'produk') renderProduk();
+            if (namaMenu === 'kas') renderKas();
+            if (namaMenu === 'laporan') renderLaporan();
+        }
+
+        // KASIR
+        function renderKatalog() {
+            const q = (document.getElementById('cari-barang').value || '').toLowerCase();
+            const grid = document.getElementById('grid-katalog');
+            grid.innerHTML = '';
+
+            state.produk.filter(p => p.nama.toLowerCase().includes(q)).forEach(p => {
+                const kosong = p.stok <= 0;
+                grid.innerHTML += `
+                    <div onclick="${kosong ? '' : `pilihBarang(${p.id})`}"
+                        class="p-3 rounded-xl border ${kosong ? 'bg-slate-50 opacity-50 cursor-not-allowed' : 'bg-white hover:border-emerald-500 cursor-pointer active:scale-95'} border-slate-200 flex flex-col justify-between transition">
+                        <div>
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${kosong ? 'bg-rose-100 text-rose-600' : 'bg-emerald-50 text-emerald-700'}">Stok: ${p.stok}</span>
+                            <div class="font-bold text-xs sm:text-sm text-slate-800 mt-1.5">${p.nama}</div>
+                        </div>
+                        <div class="font-bold text-emerald-600 text-xs sm:text-sm mt-2">${rupiah(p.jual)}</div>
+                    </div>
+                `;
+            });
+        }
+
+        function pilihBarang(id) {
+            const asli = state.produk.find(p => p.id === id);
+            const ada = keranjang.find(k => k.id === id);
+            if (ada) {
+                if (ada.qty < asli.stok) ada.qty++;
+                else return alert('Stok tidak cukup!');
+            } else {
+                keranjang.push({ id: asli.id, nama: asli.nama, modal: asli.modal, jual: asli.jual, qty: 1 });
+            }
+            renderKeranjang();
+        }
+
+        function ubahJumlah(id, delta) {
+            const idx = keranjang.findIndex(k => k.id === id);
+            const asli = state.produk.find(p => p.id === id);
+            if (idx > -1) {
+                const nextQty = keranjang[idx].qty + delta;
+                if (nextQty <= 0) keranjang.splice(idx, 1);
+                else if (nextQty <= asli.stok) keranjang[idx].qty = nextQty;
+                else alert('Melebihi stok!');
+            }
+            renderKeranjang();
+        }
+
+        function resetKeranjang() {
+            keranjang = [];
+            document.getElementById('input-bayar').value = '';
+            document.getElementById('nama-pelanggan').value = '';
+            renderKeranjang();
+        }
+
+        function renderKeranjang() {
+            const box = document.getElementById('daftar-keranjang');
+            let qtyTotal = 0, tagihan = 0;
+
+            if (keranjang.length === 0) {
+                box.innerHTML = `<div class="text-center text-xs text-slate-400 py-8">Klik produk di katalog untuk menambah nota</div>`;
+            } else {
+                box.innerHTML = keranjang.map(item => {
+                    qtyTotal += item.qty;
+                    tagihan += item.qty * item.jual;
+                    return `
+                        <div class="flex justify-between items-center bg-slate-50 p-2 rounded-xl border border-slate-100">
+                            <div class="pr-2">
+                                <div class="text-xs font-bold text-slate-800">${item.nama}</div>
+                                <div class="text-[11px] text-slate-500">${rupiah(item.jual)} x ${item.qty} = <b>${rupiah(item.jual * item.qty)}</b></div>
+                            </div>
+                            <div class="flex items-center gap-1">
+                                <button onclick="ubahJumlah(${item.id}, -1)" class="w-6 h-6 rounded bg-white border text-xs font-bold">-</button>
+                                <span class="text-xs font-bold w-5 text-center">${item.qty}</span>
+                                <button onclick="ubahJumlah(${item.id}, 1)" class="w-6 h-6 rounded bg-emerald-600 text-white text-xs font-bold">+</button>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            document.getElementById('summary-qty').innerText = qtyTotal + ' pcs';
+            document.getElementById('summary-total').innerText = rupiah(tagihan);
+            hitungKembalian();
+        }
+
+        function hitungKembalian() {
+            const tagihan = keranjang.reduce((s, i) => s + (i.jual * i.qty), 0);
+            const bayar = Number(document.getElementById('input-bayar').value) || 0;
+            const status = document.getElementById('status-bayar').value;
+            const label = document.getElementById('label-selisih');
+            const disp = document.getElementById('display-selisih');
+
+            if (status === 'Belum Lunas') {
+                label.innerText = 'Sisa Piutang';
+                const sisa = Math.max(0, tagihan - bayar);
+                disp.innerText = rupiah(sisa);
+                disp.className = 'px-2.5 py-1.5 rounded-lg bg-rose-100 text-rose-700 font-bold text-right';
+            } else {
+                label.innerText = 'Kembalian';
+                const kembali = bayar - tagihan;
+                disp.innerText = kembali >= 0 ? rupiah(kembali) : 'Kurang';
+                disp.className = `px-2.5 py-1.5 rounded-lg font-bold text-right ${kembali >= 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}`;
+            }
+        }
+
+        function simpanTransaksi() {
+            if (keranjang.length === 0) return alert('Nota masih kosong!');
+            const tagihan = keranjang.reduce((s, i) => s + (i.jual * i.qty), 0);
+            const modalTotal = keranjang.reduce((s, i) => s + (i.modal * i.qty), 0);
+            const bayar = Number(document.getElementById('input-bayar').value) || 0;
+            const status = document.getElementById('status-bayar').value;
+            const metode = document.getElementById('metode-bayar').value;
+            const pelanggan = document.getElementById('nama-pelanggan').value.trim() || 'Umum';
+
+            if (status === 'Lunas' && bayar < tagihan) {
+                return alert('Pembayaran kurang untuk status Lunas!');
+            }
+
+            keranjang.forEach(k => {
+                const p = state.produk.find(item => item.id === k.id);
+                if (p) p.stok = Math.max(0, p.stok - k.qty);
+            });
+
+            const sisaPiutang = status === 'Belum Lunas' ? Math.max(0, tagihan - bayar) : 0;
+            const trx = {
+                no: 'INV-' + Date.now().toString().slice(-6),
+                tanggal: new Date().toLocaleString('id-ID'),
+                pelanggan,
+                metode,
+                status,
+                items: [...keranjang],
+                total: tagihan,
+                modal: modalTotal,
+                bayar,
+                sisaPiutang
+            };
+
+            state.transaksi.unshift(trx);
+            simpanState();
+            cetakStruk(trx);
+            resetKeranjang();
+            renderKatalog();
+        }
+
+        function cetakStruk(trx) {
+            const area = document.getElementById('area-struk');
+            const rows = trx.items.map(i => `
+                <div style="display:flex;justify-content:space-between;">
+                    <span>${i.nama} x${i.qty}</span>
+                    <span>${(i.jual * i.qty).toLocaleString('id-ID')}</span>
+                </div>
+            `).join('');
+
+            area.innerHTML = `
+                <div style="text-align:center;border-bottom:1px dashed #000;padding-bottom:4px;margin-bottom:4px;">
+                    <strong>GRIYO KASIR</strong><br>
+                    <small>${trx.tanggal}</small><br>
+                    <small>${trx.no} | Pel: ${trx.pelanggan}</small>
+                </div>
+                ${rows}
+                <div style="border-top:1px dashed #000;margin-top:4px;padding-top:4px;">
+                    <div style="display:flex;justify-content:space-between;"><strong>TOTAL</strong><strong>${rupiah(trx.total)}</strong></div>
+                    <div style="display:flex;justify-content:space-between;"><span>BAYAR (${trx.metode})</span><span>${rupiah(trx.bayar)}</span></div>
+                    <div style="display:flex;justify-content:space-between;"><span>STATUS</span><strong>${trx.status.toUpperCase()}</strong></div>
+                    ${trx.sisaPiutang > 0 ? `<div style="display:flex;justify-content:space-between;"><span>PIUTANG</span><strong>${rupiah(trx.sisaPiutang)}</strong></div>` : ''}
+                </div>
+                <div style="text-align:center;margin-top:6px;"><small>Terima Kasih</small></div>
+            `;
+            area.classList.remove('hidden');
+            window.print();
+            area.classList.add('hidden');
+        }
+
+        // TRANSAKSI & PIUTANG
+        function renderTransaksi() {
+            const filter = document.getElementById('filter-status-trx').value;
+            const list = document.getElementById('list-transaksi');
+            const data = state.transaksi.filter(t => filter === 'SEMUA' || t.status === filter);
+
+            if (data.length === 0) {
+                list.innerHTML = `<div class="py-8 text-center text-xs text-slate-400">Belum ada data transaksi</div>`;
+                return;
+            }
+
+            list.innerHTML = data.map(t => `
+                <div class="py-3 flex flex-wrap justify-between items-center gap-2">
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span class="font-bold text-sm text-slate-800">${t.no}</span>
+                            <span class="text-xs px-2 py-0.5 rounded-full font-semibold ${t.status === 'Lunas' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">${t.status}</span>
+                            <span class="text-xs text-slate-500">• ${t.pelanggan}</span>
+                        </div>
+                        <div class="text-xs text-slate-500 mt-0.5">${t.tanggal} — ${t.items.map(i => `${i.nama} (${i.qty})`).join(', ')}</div>
+                    </div>
+                    <div class="text-right">
+                        <div class="font-bold text-sm text-slate-900">${rupiah(t.total)}</div>
+                        ${t.sisaPiutang > 0 ? `<div class="text-xs text-rose-600 font-semibold">Sisa: ${rupiah(t.sisaPiutang)}</div>` : ''}
+                        <div class="flex gap-2 justify-end mt-1">
+                            ${t.status === 'Belum Lunas' ? `<button onclick="lunasiPiutang('${t.no}')" class="text-xs bg-emerald-600 text-white px-2 py-0.5 rounded font-semibold">Lunasi</button>` : ''}
+                            <button onclick="cetakUlang('${t.no}')" class="text-xs text-slate-600 underline">Struk</button>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function lunasiPiutang(no) {
+            const trx = state.transaksi.find(t => t.no === no);
+            if (!trx) return;
+            trx.status = 'Lunas';
+            trx.bayar = trx.total;
+            trx.sisaPiutang = 0;
+            simpanState();
+            renderTransaksi();
+        }
+
+        function cetakUlang(no) {
+            const trx = state.transaksi.find(t => t.no === no);
+            if (trx) cetakStruk(trx);
+        }
+
+        // PRODUK
+        function renderProduk() {
+            const tbody = document.getElementById('tabel-produk');
+            tbody.innerHTML = state.produk.map(p => `
+                <tr>
+                    <td class="p-3 font-semibold">${p.nama}</td>
+                    <td class="p-3 text-slate-600">${rupiah(p.modal)}</td>
+                    <td class="p-3 font-semibold text-emerald-700">${rupiah(p.jual)}</td>
+                    <td class="p-3 text-slate-700">${rupiah(p.jual - p.modal)}</td>
+                    <td class="p-3"><span class="px-2 py-0.5 rounded bg-slate-100 font-bold text-xs">${p.stok}</span></td>
+                    <td class="p-3 text-right space-x-2">
+                        <button onclick="editProduk(${p.id})" class="text-xs text-indigo-600 font-semibold hover:underline">Edit</button>
+                        <button onclick="hapusProduk(${p.id})" class="text-xs text-rose-600 font-semibold hover:underline">Hapus</button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function simpanProduk(e) {
+            e.preventDefault();
+            const editId = document.getElementById('edit-prod-id').value;
+            const nama = document.getElementById('p-nama').value.trim();
+            const modal = Number(document.getElementById('p-modal').value) || 0;
+            const jual = Number(document.getElementById('p-jual').value) || 0;
+            const stok = Number(document.getElementById('p-stok').value) || 0;
+
+            if (editId) {
+                const idx = state.produk.findIndex(p => p.id == editId);
+                state.produk[idx] = { id: Number(editId), nama, modal, jual, stok };
+            } else {
+                state.produk.push({ id: Date.now(), nama, modal, jual, stok });
+            }
+
+            e.target.reset();
+            document.getElementById('edit-prod-id').value = '';
+            simpanState();
+            renderProduk();
+        }
+
+        function editProduk(id) {
+            const p = state.produk.find(item => item.id === id);
+            document.getElementById('edit-prod-id').value = p.id;
+            document.getElementById('p-nama').value = p.nama;
+            document.getElementById('p-modal').value = p.modal;
+            document.getElementById('p-jual').value = p.jual;
+            document.getElementById('p-stok').value = p.stok;
+        }
+
+        function hapusProduk(id) {
+            if (!confirm('Hapus produk ini?')) return;
+            state.produk = state.produk.filter(p => p.id !== id);
+            simpanState();
+            renderProduk();
+        }
+
+        // KAS & PENGELUARAN
+        function simpanKas(e) {
+            e.preventDefault();
+            const jenis = document.getElementById('kas-jenis').value;
+            const ket = document.getElementById('kas-ket').value.trim();
+            const nominal = Number(document.getElementById('kas-nominal').value) || 0;
+
+            state.kas.unshift({
+                id: Date.now(),
+                waktu: new Date().toLocaleString('id-ID'),
+                jenis,
+                ket,
+                nominal
+            });
+            e.target.reset();
+            simpanState();
+            renderKas();
+        }
+
+        function renderKas() {
+            const box = document.getElementById('list-kas');
+            if (state.kas.length === 0) {
+                box.innerHTML = `<div class="py-6 text-center text-xs text-slate-400">Belum ada catatan kas manual</div>`;
+                return;
+            }
+            box.innerHTML = state.kas.map(k => `
+                <div class="py-2.5 flex justify-between items-center">
+                    <div>
+                        <div class="font-semibold text-slate-800">${k.ket}</div>
+                        <div class="text-xs text-slate-400">${k.waktu} • ${k.jenis}</div>
+                    </div>
+                    <div class="font-bold ${k.jenis === 'Kas Masuk' ? 'text-emerald-600' : 'text-rose-600'}">
+                        ${k.jenis === 'Kas Masuk' ? '+' : '-'} ${rupiah(k.nominal)}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // LAPORAN & BACKUP
+        function renderLaporan() {
+            const omzet = state.transaksi.reduce((s, t) => s + t.total, 0);
+            const modalTerjual = state.transaksi.reduce((s, t) => s + (t.modal || 0), 0);
+            const piutang = state.transaksi.reduce((s, t) => s + (t.sisaPiutang || 0), 0);
+            const pengeluaran = state.kas.filter(k => k.jenis === 'Pengeluaran').reduce((s, k) => s + k.nominal, 0);
+            const kasMasuk = state.kas.filter(k => k.jenis === 'Kas Masuk').reduce((s, k) => s + k.nominal, 0);
+            const bayarMasuk = state.transaksi.reduce((s, t) => s + Math.min(t.total, t.bayar || 0), 0);
+
+            const labaBersih = (omzet - modalTerjual) - pengeluaran;
+            const saldoKas = (bayarMasuk + kasMasuk) - pengeluaran;
+
+            document.getElementById('lap-omzet').innerText = rupiah(omzet);
+            document.getElementById('lap-laba').innerText = rupiah(labaBersih);
+            document.getElementById('lap-piutang').innerText = rupiah(piutang);
+            document.getElementById('lap-kas').innerText = rupiah(saldoKas);
+
+            // Produk Terlaris
+            const rekapProduk = {};
+            state.transaksi.forEach(t => {
+                t.items.forEach(i => {
+                    rekapProduk[i.nama] = (rekapProduk[i.nama] || 0) + i.qty;
+                });
+            });
+            const top = Object.entries(rekapProduk).sort((a, b) => b[1] - a[1]).slice(0, 5);
+            document.getElementById('list-terlaris').innerHTML = top.length
+                ? top.map(([nama, qty], i) => `<div class="flex justify-between py-1.5 border-b border-slate-100"><span>${i + 1}. <b>${nama}</b></span><span class="font-bold text-emerald-700">${qty} terjual</span></div>`).join('')
+                : `<div class="text-xs text-slate-400 py-4">Belum ada penjualan</div>`;
+        }
+
+        function exportJSON() {
+            const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `backup-griyokasir-${new Date().toISOString().slice(0, 10)}.json`;
+            a.click();
+        }
+
+        function importJSON(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                try {
+                    const parsed = JSON.parse(ev.target.result);
+                    if (parsed.produk && parsed.transaksi) {
+                        state = parsed;
+                        simpanState();
+                        renderLaporan();
+                        alert('Backup berhasil di-restore!');
+                    } else {
+                        alert('Struktur file JSON tidak sesuai.');
+                    }
+                } catch {
+                    alert('File JSON rusak atau tidak valid.');
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        renderKatalog();
+        renderKeranjang();
+    </script>
+</body>
+</html>
