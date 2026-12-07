@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>GriyoStyle POS - Kasir & Cashflow</title>
+    <title>Koperasi Madrasah - Kasir & Cashflow</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -32,14 +32,18 @@
 
     <!-- Top Header -->
     <header class="bg-slate-900 text-white px-4 py-3 shadow flex flex-wrap justify-between items-center gap-2 sticky top-0 z-20">
-        <div class="flex items-center gap-2.5">
+        <div class="flex items-center gap-2.5 flex-wrap">
             <div class="w-9 h-9 rounded-xl bg-emerald-500 flex items-center justify-center text-slate-950 font-bold">
                 <i class="fa-solid fa-store"></i>
             </div>
             <div>
-                <h1 class="font-bold text-base leading-tight">GRIYO<span class="text-emerald-400">KASIR</span></h1>
+                <h1 class="font-bold text-base leading-tight">KOPERASI <span class="text-emerald-400">MADRASAH</span></h1>
                 <p id="status-cloud" class="text-[11px] text-amber-300">Menghubungkan ke Cloud...</p>
             </div>
+            <button id="btn-sync-sekarang" onclick="sinkronkanSekarang()" class="hidden px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs transition flex items-center gap-1 shadow-sm">
+                <i id="icon-sync-sekarang" class="fa-solid fa-rotate"></i>
+                <span>Sinkronkan Sekarang</span>
+            </button>
         </div>
 
         <!-- 5 Menu Utama Ala Griyo POS -->
@@ -237,19 +241,63 @@
                 <div id="list-terlaris" class="space-y-2 text-sm"></div>
             </div>
 
-            <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between">
+            <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between space-y-4">
                 <div>
                     <h3 class="font-bold text-slate-800 text-sm mb-1">Backup & Restore Data (JSON)</h3>
-                    <p class="text-xs text-slate-500 mb-3">Simpan cadangan data produk, transaksi, dan kas secara berkala.</p>
+                    <p class="text-xs text-slate-500 mb-3">Simpan cadangan data produk, transaksi, dan kas secara berkala sebelum melakukan reset.</p>
+                    <div class="flex flex-wrap gap-2">
+                        <button onclick="exportJSON()" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-semibold">
+                            <i class="fa-solid fa-download mr-1"></i> Download Backup JSON
+                        </button>
+                        <label class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-xs font-semibold cursor-pointer border">
+                            <i class="fa-solid fa-upload mr-1"></i> Restore File JSON
+                            <input type="file" accept=".json" onchange="importJSON(event)" class="hidden">
+                        </label>
+                    </div>
                 </div>
-                <div class="flex flex-wrap gap-2">
-                    <button onclick="exportJSON()" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-semibold">
-                        <i class="fa-solid fa-download mr-1"></i> Download Backup JSON
-                    </button>
-                    <label class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-xs font-semibold cursor-pointer border">
-                        <i class="fa-solid fa-upload mr-1"></i> Restore File JSON
-                        <input type="file" accept=".json" onchange="importJSON(event)" class="hidden">
-                    </label>
+
+                <!-- Fitur Reset Aman -->
+                <div class="border-t border-rose-100 pt-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <div>
+                            <h4 class="font-bold text-rose-700 text-xs uppercase tracking-wide">Zona Reset Aman</h4>
+                            <p class="text-[11px] text-slate-500">Dilindungi konfirmasi ganda agar tidak mudah tereset tidak sengaja.</p>
+                        </div>
+                        <button onclick="bukaPanelResetAman()" class="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-bold transition">
+                            <i class="fa-solid fa-shield-halved mr-1"></i> Siapkan Reset
+                        </button>
+                    </div>
+
+                    <div id="panel-reset-aman" class="hidden mt-3 p-3 rounded-xl bg-rose-50/70 border border-rose-200 space-y-2.5 text-xs">
+                        <div>
+                            <label class="font-semibold text-slate-700 block mb-1">Cakupan Reset</label>
+                            <select id="mode-reset" class="w-full px-2.5 py-1.5 border border-rose-200 rounded-lg bg-white text-slate-800 font-medium">
+                                <option value="TRANSAKSI_KAS">Hanya Riwayat Transaksi & Kas (Produk & Stok tetap ada)</option>
+                                <option value="SEMUA_DATA">Reset Semua Data (Transaksi, Kas, Produk & Antrian Sync)</option>
+                            </select>
+                        </div>
+
+                        <label class="flex items-start gap-2 cursor-pointer text-slate-700">
+                            <input type="checkbox" id="centang-reset" onchange="validasiFormReset()" class="mt-0.5 rounded border-rose-300 text-rose-600 focus:ring-rose-500">
+                            <span>Saya sudah memahami data yang direset akan terhapus dan sebaiknya sudah di-backup.</span>
+                        </label>
+
+                        <div>
+                            <label class="font-semibold text-slate-700 block mb-1">Ketik <span class="font-mono font-bold text-rose-700">RESET</span> untuk mengaktifkan tombol</label>
+                            <input type="text" id="input-kata-reset" onkeyup="validasiFormReset()" placeholder="Ketik RESET"
+                                class="w-full px-2.5 py-1.5 border border-rose-300 rounded-lg bg-white font-mono uppercase text-slate-900">
+                        </div>
+
+                        <div class="flex flex-wrap gap-2 pt-1">
+                            <button id="btn-eksekusi-reset" onclick="eksekusiResetAman()" disabled
+                                class="px-3.5 py-1.5 rounded-lg bg-rose-600 disabled:bg-slate-300 disabled:text-slate-500 text-white font-bold transition">
+                                <i class="fa-solid fa-trash-can mr-1"></i> Eksekusi Reset Data
+                            </button>
+                            <button onclick="tutupPanelResetAman()" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 font-semibold hover:bg-slate-50">
+                                Batal
+                            </button>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -289,8 +337,20 @@
             el.className = `text-[11px] ${warnaClass}`;
         }
 
+        function updateTombolSync() {
+            const btn = document.getElementById('btn-sync-sekarang');
+            if (!btn) return;
+            if (state.antrianSync.length > 0 && sb) {
+                btn.classList.remove('hidden');
+            } else {
+                btn.classList.add('hidden');
+            }
+        }
+
         function updateIndikatorStatus() {
             const jumlahAntrian = state.antrianSync.length;
+            updateTombolSync();
+
             if (!navigator.onLine) {
                 setStatusCloud(
                     jumlahAntrian > 0
@@ -301,7 +361,7 @@
                 return;
             }
             if (jumlahAntrian > 0) {
-                setStatusCloud(`Menyinkronkan ${jumlahAntrian} antrian...`, 'text-amber-300');
+                setStatusCloud(`Menunggu Sync (${jumlahAntrian} antrian)`, 'text-amber-300');
             } else {
                 setStatusCloud('Online • Tersinkron Supabase', 'text-emerald-400');
             }
@@ -385,7 +445,9 @@
             }
 
             sedangSync = true;
-            updateIndikatorStatus();
+            const icon = document.getElementById('icon-sync-sekarang');
+            if (icon) icon.classList.add('fa-spin');
+            setStatusCloud(`Menyinkronkan ${state.antrianSync.length} antrian...`, 'text-amber-300');
 
             const antrianSekarang = [...state.antrianSync];
             const sisaAntrian = [];
@@ -400,11 +462,21 @@
             state.antrianSync = sisaAntrian;
             simpanState();
             sedangSync = false;
+            if (icon) icon.classList.remove('fa-spin');
+        }
+
+        async function sinkronkanSekarang() {
+            if (!navigator.onLine) {
+                alert('Jaringan internet masih offline. Aktifkan internet terlebih dahulu.');
+                return;
+            }
+            await muatDataOnline();
         }
 
         async function muatDataOnline() {
             if (!sb) {
                 setStatusCloud('Mode Lokal (Key belum diisi)', 'text-amber-300');
+                updateTombolSync();
                 return;
             }
             if (!navigator.onLine) {
@@ -456,6 +528,7 @@
                         : 'Mode Lokal • Cek Tabel / RLS',
                     'text-rose-300'
                 );
+                updateTombolSync();
             }
         }
 
@@ -652,7 +725,7 @@
 
             area.innerHTML = `
                 <div style="text-align:center;border-bottom:1px dashed #000;padding-bottom:4px;margin-bottom:4px;">
-                    <strong>GRIYO KASIR</strong><br>
+                    <strong>KOPERASI MADRASAH</strong><br>
                     <small>${trx.tanggal}</small><br>
                     <small>${trx.no} | Pel: ${trx.pelanggan}</small>
                 </div>
@@ -844,7 +917,7 @@
             `).join('');
         }
 
-        // LAPORAN & BACKUP
+        // LAPORAN, BACKUP & RESET AMAN
         function renderLaporan() {
             const omzet = state.transaksi.reduce((s, t) => s + t.total, 0);
             const modalTerjual = state.transaksi.reduce((s, t) => s + (t.modal || 0), 0);
@@ -873,11 +946,77 @@
                 : `<div class="text-xs text-slate-400 py-4">Belum ada penjualan</div>`;
         }
 
+        function bukaPanelResetAman() {
+            document.getElementById('panel-reset-aman').classList.remove('hidden');
+            document.getElementById('centang-reset').checked = false;
+            document.getElementById('input-kata-reset').value = '';
+            validasiFormReset();
+        }
+
+        function tutupPanelResetAman() {
+            document.getElementById('panel-reset-aman').classList.add('hidden');
+            document.getElementById('centang-reset').checked = false;
+            document.getElementById('input-kata-reset').value = '';
+            validasiFormReset();
+        }
+
+        function validasiFormReset() {
+            const centang = document.getElementById('centang-reset').checked;
+            const kata = document.getElementById('input-kata-reset').value.trim().toUpperCase();
+            const btn = document.getElementById('btn-eksekusi-reset');
+            btn.disabled = !(centang && kata === 'RESET');
+        }
+
+        async function eksekusiResetAman() {
+            const centang = document.getElementById('centang-reset').checked;
+            const kata = document.getElementById('input-kata-reset').value.trim().toUpperCase();
+            if (!centang || kata !== 'RESET') return;
+
+            const mode = document.getElementById('mode-reset').value;
+
+            if (mode === 'SEMUA_DATA') {
+                state = {
+                    produk: [],
+                    transaksi: [],
+                    kas: [],
+                    antrianSync: []
+                };
+                if (sb && navigator.onLine) {
+                    await Promise.all([
+                        sb.from('gs_transaksi').delete().neq('no', ''),
+                        sb.from('gs_kas').delete().gt('id', 0),
+                        sb.from('gs_produk').delete().gt('id', 0)
+                    ]);
+                }
+            } else {
+                state.transaksi = [];
+                state.kas = [];
+                state.antrianSync = state.antrianSync.filter(a => a.tipe === 'upsert_produk' || a.tipe === 'delete_produk');
+                if (sb && navigator.onLine) {
+                    await Promise.all([
+                        sb.from('gs_transaksi').delete().neq('no', ''),
+                        sb.from('gs_kas').delete().gt('id', 0)
+                    ]);
+                }
+            }
+
+            keranjang = [];
+            simpanState();
+            tutupPanelResetAman();
+            renderKatalog();
+            renderKeranjang();
+            renderTransaksi();
+            renderProduk();
+            renderKas();
+            renderLaporan();
+            alert('Reset data berhasil dijalankan.');
+        }
+
         function exportJSON() {
             const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
             const a = document.createElement('a');
             a.href = URL.createObjectURL(blob);
-            a.download = `backup-griyokasir-${new Date().toISOString().slice(0, 10)}.json`;
+            a.download = `backup-koperasi-madrasah-${new Date().toISOString().slice(0, 10)}.json`;
             a.click();
         }
 
