@@ -275,10 +275,12 @@
                 { id: 4, nama: 'Minyak Goreng 1L', modal: 16000, jual: 18500, stok: 20 }
             ],
             transaksi: JSON.parse(localStorage.getItem('gs_transaksi')) || [],
-            kas: JSON.parse(localStorage.getItem('gs_kas')) || []
+            kas: JSON.parse(localStorage.getItem('gs_kas')) || [],
+            antrianSync: JSON.parse(localStorage.getItem('gs_antrian_sync')) || []
         };
 
         let keranjang = [];
+        let sedangSync = false;
 
         function setStatusCloud(teks, warnaClass) {
             const el = document.getElementById('status-cloud');
@@ -287,10 +289,30 @@
             el.className = `text-[11px] ${warnaClass}`;
         }
 
+        function updateIndikatorStatus() {
+            const jumlahAntrian = state.antrianSync.length;
+            if (!navigator.onLine) {
+                setStatusCloud(
+                    jumlahAntrian > 0
+                        ? `Offline • ${jumlahAntrian} data menunggu sync`
+                        : 'Offline • Tersimpan Lokal',
+                    'text-amber-300'
+                );
+                return;
+            }
+            if (jumlahAntrian > 0) {
+                setStatusCloud(`Menyinkronkan ${jumlahAntrian} antrian...`, 'text-amber-300');
+            } else {
+                setStatusCloud('Online • Tersinkron Supabase', 'text-emerald-400');
+            }
+        }
+
         function simpanState() {
             localStorage.setItem('gs_produk', JSON.stringify(state.produk));
             localStorage.setItem('gs_transaksi', JSON.stringify(state.transaksi));
             localStorage.setItem('gs_kas', JSON.stringify(state.kas));
+            localStorage.setItem('gs_antrian_sync', JSON.stringify(state.antrianSync));
+            updateIndikatorStatus();
         }
 
         function payloadTransaksi(t) {
@@ -308,11 +330,90 @@
             };
         }
 
+        function tambahAntrianSync(aksi) {
+            state.antrianSync.push({
+                id: Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+                ...aksi
+            });
+            simpanState();
+        }
+
+        async function jalankanAksiCloud(aksi) {
+            if (!sb || !navigator.onLine) return false;
+            try {
+                if (aksi.tipe === 'upsert_produk') {
+                    const { error } = await sb.from('gs_produk').upsert(aksi.data);
+                    if (error) throw error;
+                } else if (aksi.tipe === 'delete_produk') {
+                    const { error } = await sb.from('gs_produk').delete().eq('id', aksi.id);
+                    if (error) throw error;
+                } else if (aksi.tipe === 'upsert_transaksi') {
+                    const { error } = await sb.from('gs_transaksi').upsert(aksi.data);
+                    if (error) throw error;
+                } else if (aksi.tipe === 'update_piutang') {
+                    const { error } = await sb.from('gs_transaksi').update(aksi.data).eq('no', aksi.no);
+                    if (error) throw error;
+                } else if (aksi.tipe === 'insert_kas') {
+                    const { error } = await sb.from('gs_kas').upsert(aksi.data);
+                    if (error) throw error;
+                }
+                return true;
+            } catch (err) {
+                console.warn('Aksi gagal dikirim ke Supabase, tetap di antrian:', err);
+                return false;
+            }
+        }
+
+        async function kirimAtauAntrikan(aksi) {
+            const berhasil = await jalankanAksiCloud(aksi);
+            if (!berhasil) {
+                tambahAntrianSync(aksi);
+            } else {
+                updateIndikatorStatus();
+            }
+            return berhasil;
+        }
+
+        async function prosesAntrianSync() {
+            if (!sb || !navigator.onLine || sedangSync) {
+                updateIndikatorStatus();
+                return;
+            }
+            if (state.antrianSync.length === 0) {
+                updateIndikatorStatus();
+                return;
+            }
+
+            sedangSync = true;
+            updateIndikatorStatus();
+
+            const antrianSekarang = [...state.antrianSync];
+            const sisaAntrian = [];
+
+            for (const item of antrianSekarang) {
+                const sukses = await jalankanAksiCloud(item);
+                if (!sukses) {
+                    sisaAntrian.push(item);
+                }
+            }
+
+            state.antrianSync = sisaAntrian;
+            simpanState();
+            sedangSync = false;
+        }
+
         async function muatDataOnline() {
             if (!sb) {
                 setStatusCloud('Mode Lokal (Key belum diisi)', 'text-amber-300');
                 return;
             }
+            if (!navigator.onLine) {
+                updateIndikatorStatus();
+                return;
+            }
+
+            await prosesAntrianSync();
+
             try {
                 const [resProd, resTrx, resKas] = await Promise.all([
                     sb.from('gs_produk').select('*').order('id', { ascending: true }),
@@ -324,7 +425,6 @@
                     throw new Error('Gagal memuat tabel Supabase');
                 }
 
-                // Jika cloud masih kosong tapi lokal sudah ada data, unggah data lokal ke cloud
                 if ((!resProd.data || resProd.data.length === 0) && state.produk.length > 0) {
                     await sb.from('gs_produk').upsert(state.produk);
                 } else if (resProd.data && resProd.data.length > 0) {
@@ -347,13 +447,25 @@
                 }
 
                 simpanState();
-                setStatusCloud('Online • Tersinkron Supabase', 'text-emerald-400');
                 renderKatalog();
             } catch (err) {
                 console.warn('Fallback ke penyimpanan lokal:', err);
-                setStatusCloud('Mode Lokal • Cek Tabel / RLS', 'text-rose-300');
+                setStatusCloud(
+                    state.antrianSync.length > 0
+                        ? `Menunggu Sync (${state.antrianSync.length})`
+                        : 'Mode Lokal • Cek Tabel / RLS',
+                    'text-rose-300'
+                );
             }
         }
+
+        window.addEventListener('online', () => {
+            muatDataOnline();
+        });
+
+        window.addEventListener('offline', () => {
+            updateIndikatorStatus();
+        });
 
         function switchMenu(namaMenu) {
             ['kasir', 'transaksi', 'produk', 'kas', 'laporan'].forEach(m => {
@@ -512,15 +624,16 @@
             state.transaksi.unshift(trx);
             simpanState();
 
-            if (sb) {
-                const { error: errTrx } = await sb.from('gs_transaksi').upsert(payloadTransaksi(trx));
-                if (errTrx) {
-                    console.error('Gagal simpan transaksi ke Supabase:', errTrx);
-                    alert('Transaksi tersimpan lokal, tetapi gagal kirim ke Supabase: ' + errTrx.message);
-                }
-                if (produkTerdampak.length > 0) {
-                    await sb.from('gs_produk').upsert(produkTerdampak);
-                }
+            await kirimAtauAntrikan({
+                tipe: 'upsert_transaksi',
+                data: payloadTransaksi(trx)
+            });
+
+            if (produkTerdampak.length > 0) {
+                await kirimAtauAntrikan({
+                    tipe: 'upsert_produk',
+                    data: produkTerdampak
+                });
             }
 
             cetakStruk(trx);
@@ -597,13 +710,17 @@
             trx.bayar = trx.total;
             trx.sisaPiutang = 0;
             simpanState();
-            if (sb) {
-                await sb.from('gs_transaksi').update({
+
+            await kirimAtauAntrikan({
+                tipe: 'update_piutang',
+                no,
+                data: {
                     status: 'Lunas',
                     bayar: trx.bayar,
                     sisa_piutang: 0
-                }).eq('no', no);
-            }
+                }
+            });
+
             renderTransaksi();
         }
 
@@ -651,7 +768,12 @@
             e.target.reset();
             document.getElementById('edit-prod-id').value = '';
             simpanState();
-            if (sb) await sb.from('gs_produk').upsert(itemSimpan);
+
+            await kirimAtauAntrikan({
+                tipe: 'upsert_produk',
+                data: itemSimpan
+            });
+
             renderProduk();
         }
 
@@ -668,7 +790,12 @@
             if (!confirm('Hapus produk ini?')) return;
             state.produk = state.produk.filter(p => p.id !== id);
             simpanState();
-            if (sb) await sb.from('gs_produk').delete().eq('id', id);
+
+            await kirimAtauAntrikan({
+                tipe: 'delete_produk',
+                id
+            });
+
             renderProduk();
         }
 
@@ -689,7 +816,12 @@
             state.kas.unshift(itemKas);
             e.target.reset();
             simpanState();
-            if (sb) await sb.from('gs_kas').insert(itemKas);
+
+            await kirimAtauAntrikan({
+                tipe: 'insert_kas',
+                data: itemKas
+            });
+
             renderKas();
         }
 
@@ -757,7 +889,12 @@
                 try {
                     const parsed = JSON.parse(ev.target.result);
                     if (parsed.produk && parsed.transaksi) {
-                        state = parsed;
+                        state = {
+                            produk: parsed.produk || [],
+                            transaksi: parsed.transaksi || [],
+                            kas: parsed.kas || [],
+                            antrianSync: parsed.antrianSync || []
+                        };
                         simpanState();
                         renderLaporan();
                         alert('Backup berhasil di-restore!');
@@ -773,6 +910,7 @@
 
         renderKatalog();
         renderKeranjang();
+        updateIndikatorStatus();
         muatDataOnline();
     </script>
 </body>
