@@ -6,6 +6,7 @@
     <title>GriyoStyle POS - Kasir & Cashflow</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
         body { font-family: 'Plus Jakarta Sans', sans-serif; }
@@ -37,7 +38,7 @@
             </div>
             <div>
                 <h1 class="font-bold text-base leading-tight">GRIYO<span class="text-emerald-400">KASIR</span></h1>
-                <p class="text-[11px] text-slate-400">POS • Cashflow • Piutang • Laporan</p>
+                <p id="status-cloud" class="text-[11px] text-amber-300">Menghubungkan ke Cloud...</p>
             </div>
         </div>
 
@@ -258,6 +259,12 @@
     <div id="area-struk" class="hidden"></div>
 
     <script>
+        const SUPABASE_URL = 'https://lawtdflslurqeyztazef.supabase.co';
+        const SUPABASE_ANON_KEY = 'sb_publishable_vKYX0GSkVkwmqJjkPpaaNA_uzrrP9W_';
+        const sb = (SUPABASE_ANON_KEY && !SUPABASE_ANON_KEY.includes('sb_publishable_vKYX0GSkVkwmqJjkPpaaNA_uzrrP9W_'))
+            ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+            : null;
+
         const rupiah = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
 
         let state = {
@@ -273,10 +280,51 @@
 
         let keranjang = [];
 
+        function setStatusCloud(teks, warnaClass) {
+            const el = document.getElementById('status-cloud');
+            if (!el) return;
+            el.innerText = teks;
+            el.className = `text-[11px] ${warnaClass}`;
+        }
+
         function simpanState() {
             localStorage.setItem('gs_produk', JSON.stringify(state.produk));
             localStorage.setItem('gs_transaksi', JSON.stringify(state.transaksi));
             localStorage.setItem('gs_kas', JSON.stringify(state.kas));
+        }
+
+        async function muatDataOnline() {
+            if (!sb) {
+                setStatusCloud('Mode Lokal (Key belum diisi)', 'text-amber-300');
+                return;
+            }
+            try {
+                const [resProd, resTrx, resKas] = await Promise.all([
+                    sb.from('gs_produk').select('*').order('id', { ascending: true }),
+                    sb.from('gs_transaksi').select('*').order('no', { ascending: false }),
+                    sb.from('gs_kas').select('*').order('id', { ascending: false })
+                ]);
+
+                if (resProd.error || resTrx.error || resKas.error) {
+                    throw new Error('Gagal memuat tabel Supabase');
+                }
+
+                if (resProd.data && resProd.data.length > 0) state.produk = resProd.data;
+                if (resTrx.data) {
+                    state.transaksi = resTrx.data.map(t => ({
+                        ...t,
+                        sisaPiutang: Number(t.sisa_piutang || 0)
+                    }));
+                }
+                if (resKas.data) state.kas = resKas.data;
+
+                simpanState();
+                setStatusCloud('Online • Tersinkron Supabase', 'text-emerald-400');
+                renderKatalog();
+            } catch (err) {
+                console.warn('Fallback ke penyimpanan lokal:', err);
+                setStatusCloud('Mode Lokal • Cek Tabel / RLS', 'text-rose-300');
+            }
         }
 
         function switchMenu(namaMenu) {
@@ -397,7 +445,7 @@
             }
         }
 
-        function simpanTransaksi() {
+        async function simpanTransaksi() {
             if (keranjang.length === 0) return alert('Nota masih kosong!');
             const tagihan = keranjang.reduce((s, i) => s + (i.jual * i.qty), 0);
             const modalTotal = keranjang.reduce((s, i) => s + (i.modal * i.qty), 0);
@@ -410,9 +458,13 @@
                 return alert('Pembayaran kurang untuk status Lunas!');
             }
 
+            const produkTerdampak = [];
             keranjang.forEach(k => {
                 const p = state.produk.find(item => item.id === k.id);
-                if (p) p.stok = Math.max(0, p.stok - k.qty);
+                if (p) {
+                    p.stok = Math.max(0, p.stok - k.qty);
+                    produkTerdampak.push(p);
+                }
             });
 
             const sisaPiutang = status === 'Belum Lunas' ? Math.max(0, tagihan - bayar) : 0;
@@ -431,6 +483,25 @@
 
             state.transaksi.unshift(trx);
             simpanState();
+
+            if (sb) {
+                await sb.from('gs_transaksi').upsert({
+                    no: trx.no,
+                    tanggal: trx.tanggal,
+                    pelanggan: trx.pelanggan,
+                    metode: trx.metode,
+                    status: trx.status,
+                    items: trx.items,
+                    total: trx.total,
+                    modal: trx.modal,
+                    bayar: trx.bayar,
+                    sisa_piutang: trx.sisaPiutang
+                });
+                if (produkTerdampak.length > 0) {
+                    await sb.from('gs_produk').upsert(produkTerdampak);
+                }
+            }
+
             cetakStruk(trx);
             resetKeranjang();
             renderKatalog();
@@ -498,13 +569,20 @@
             `).join('');
         }
 
-        function lunasiPiutang(no) {
+        async function lunasiPiutang(no) {
             const trx = state.transaksi.find(t => t.no === no);
             if (!trx) return;
             trx.status = 'Lunas';
             trx.bayar = trx.total;
             trx.sisaPiutang = 0;
             simpanState();
+            if (sb) {
+                await sb.from('gs_transaksi').update({
+                    status: 'Lunas',
+                    bayar: trx.bayar,
+                    sisa_piutang: 0
+                }).eq('no', no);
+            }
             renderTransaksi();
         }
 
@@ -531,7 +609,7 @@
             `).join('');
         }
 
-        function simpanProduk(e) {
+        async function simpanProduk(e) {
             e.preventDefault();
             const editId = document.getElementById('edit-prod-id').value;
             const nama = document.getElementById('p-nama').value.trim();
@@ -539,16 +617,20 @@
             const jual = Number(document.getElementById('p-jual').value) || 0;
             const stok = Number(document.getElementById('p-stok').value) || 0;
 
+            let itemSimpan;
             if (editId) {
                 const idx = state.produk.findIndex(p => p.id == editId);
-                state.produk[idx] = { id: Number(editId), nama, modal, jual, stok };
+                itemSimpan = { id: Number(editId), nama, modal, jual, stok };
+                state.produk[idx] = itemSimpan;
             } else {
-                state.produk.push({ id: Date.now(), nama, modal, jual, stok });
+                itemSimpan = { id: Date.now(), nama, modal, jual, stok };
+                state.produk.push(itemSimpan);
             }
 
             e.target.reset();
             document.getElementById('edit-prod-id').value = '';
             simpanState();
+            if (sb) await sb.from('gs_produk').upsert(itemSimpan);
             renderProduk();
         }
 
@@ -561,29 +643,32 @@
             document.getElementById('p-stok').value = p.stok;
         }
 
-        function hapusProduk(id) {
+        async function hapusProduk(id) {
             if (!confirm('Hapus produk ini?')) return;
             state.produk = state.produk.filter(p => p.id !== id);
             simpanState();
+            if (sb) await sb.from('gs_produk').delete().eq('id', id);
             renderProduk();
         }
 
         // KAS & PENGELUARAN
-        function simpanKas(e) {
+        async function simpanKas(e) {
             e.preventDefault();
             const jenis = document.getElementById('kas-jenis').value;
             const ket = document.getElementById('kas-ket').value.trim();
             const nominal = Number(document.getElementById('kas-nominal').value) || 0;
 
-            state.kas.unshift({
+            const itemKas = {
                 id: Date.now(),
                 waktu: new Date().toLocaleString('id-ID'),
                 jenis,
                 ket,
                 nominal
-            });
+            };
+            state.kas.unshift(itemKas);
             e.target.reset();
             simpanState();
+            if (sb) await sb.from('gs_kas').insert(itemKas);
             renderKas();
         }
 
@@ -623,7 +708,6 @@
             document.getElementById('lap-piutang').innerText = rupiah(piutang);
             document.getElementById('lap-kas').innerText = rupiah(saldoKas);
 
-            // Produk Terlaris
             const rekapProduk = {};
             state.transaksi.forEach(t => {
                 t.items.forEach(i => {
@@ -668,6 +752,7 @@
 
         renderKatalog();
         renderKeranjang();
+        muatDataOnline();
     </script>
 </body>
 </html>
