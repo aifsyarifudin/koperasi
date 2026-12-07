@@ -7,24 +7,52 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <style>
+    <style id="thermal-page-style">
         @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
         body { font-family: 'Plus Jakarta Sans', sans-serif; }
 
+        /* Pengaturan Khusus Printer Thermal 58mm (Area efektif 48mm) */
         @media print {
-            body * { visibility: hidden; }
-            #area-struk, #area-struk * { visibility: visible; }
+            @page {
+                size: 58mm auto;
+                margin: 0mm;
+            }
+            html, body {
+                width: 58mm !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                background: #fff !important;
+            }
+            body * {
+                visibility: hidden;
+            }
+            #area-struk, #area-struk * {
+                visibility: visible;
+            }
             #area-struk {
+                display: block !important;
                 position: absolute;
                 left: 0;
                 top: 0;
-                width: 58mm;
-                padding: 2mm;
-                font-family: monospace;
-                font-size: 11px;
-                color: #000;
+                width: 48mm;
+                margin: 0 auto;
+                padding: 2mm 1.5mm 6mm 1.5mm;
+                font-family: 'Courier New', Courier, monospace;
+                font-size: 10.5px;
+                line-height: 1.3;
+                color: #000 !important;
+                background: #fff !important;
             }
-            @page { margin: 0; size: auto; }
+            .struk-garis {
+                border-top: 1px dashed #000;
+                margin: 4px 0;
+            }
+            .struk-baris {
+                display: flex;
+                justify-content: space-between;
+                align-items: flex-start;
+                gap: 4px;
+            }
         }
     </style>
 </head>
@@ -77,7 +105,9 @@
                         class="w-full pl-9 pr-3 py-1.5 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
                 </div>
                 <input type="text" id="nama-pelanggan" placeholder="Nama Pelanggan (opsional)"
-                    class="px-3 py-1.5 border border-slate-300 rounded-xl text-sm w-full sm:w-52 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                    class="px-3 py-1.5 border border-slate-300 rounded-xl text-sm w-full sm:w-44 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                <input type="tel" id="no-wa-pelanggan" placeholder="No. WA (08... / opsional)"
+                    class="px-3 py-1.5 border border-slate-300 rounded-xl text-sm w-full sm:w-44 focus:outline-none focus:ring-2 focus:ring-emerald-500">
             </div>
             <div id="grid-katalog" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 overflow-y-auto max-h-[68vh] pr-1"></div>
         </section>
@@ -131,9 +161,33 @@
                     </div>
                 </div>
 
+                <div class="flex items-center justify-between text-[11px] text-slate-600 pt-0.5">
+                    <span>Ukuran Kertas Struk:</span>
+                    <select id="ukuran-kertas-thermal" onchange="simpanPengaturanStruk()" class="px-2 py-1 border border-slate-300 rounded-lg bg-white font-semibold text-slate-800">
+                        <option value="58mm">Thermal 58mm (Kecil)</option>
+                        <option value="80mm">Thermal 80mm (Besar)</option>
+                    </select>
+                </div>
+
                 <button onclick="simpanTransaksi()" class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm shadow transition flex items-center justify-center gap-2">
                     <i class="fa-solid fa-print"></i> SIMPAN & CETAK STRUK
                 </button>
+
+                <!-- Bar Kirim Struk Transaksi Terakhir -->
+                <div id="bar-kirim-struk-terakhir" class="hidden pt-2 border-t border-slate-200 space-y-1.5">
+                    <div class="flex items-center justify-between text-[11px] text-slate-600">
+                        <span>Struk Terakhir: <strong id="label-struk-terakhir" class="text-slate-800">-</strong></span>
+                        <button onclick="cetakUlangTerakhir()" class="text-emerald-700 font-semibold hover:underline">Cetak Ulang</button>
+                    </div>
+                    <div class="grid grid-cols-2 gap-1.5 text-xs">
+                        <button onclick="kirimStrukWA(transaksiTerakhir)" class="py-1.5 px-2.5 bg-green-600 hover:bg-green-700 text-white font-bold rounded-lg transition flex items-center justify-center gap-1.5">
+                            <i class="fa-brands fa-whatsapp"></i> Kirim WA
+                        </button>
+                        <button onclick="salinTeksStruk(transaksiTerakhir)" class="py-1.5 px-2.5 bg-slate-800 hover:bg-slate-700 text-white font-semibold rounded-lg transition flex items-center justify-center gap-1.5">
+                            <i class="fa-regular fa-copy"></i> Salin Teks
+                        </button>
+                    </div>
+                </div>
             </div>
         </aside>
     </main>
@@ -144,7 +198,7 @@
             <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
                 <div>
                     <h2 class="font-bold text-slate-800">Daftar Transaksi & Piutang</h2>
-                    <p class="text-xs text-slate-500">Pantau nota lunas maupun piutang pelanggan</p>
+                    <p class="text-xs text-slate-500">Pantau nota lunas, kirim struk WA, maupun lunasi piutang pelanggan</p>
                 </div>
                 <select id="filter-status-trx" onchange="renderTransaksi()" class="px-3 py-1.5 border border-slate-300 rounded-xl text-xs font-semibold bg-white">
                     <option value="SEMUA">Semua Status</option>
@@ -243,8 +297,14 @@
 
             <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between space-y-4">
                 <div>
-                    <h3 class="font-bold text-slate-800 text-sm mb-1">Backup & Restore Data (JSON)</h3>
-                    <p class="text-xs text-slate-500 mb-3">Simpan cadangan data produk, transaksi, dan kas secara berkala sebelum melakukan reset.</p>
+                    <h3 class="font-bold text-slate-800 text-sm mb-1">Pengaturan Struk & Backup Data</h3>
+                    <p class="text-xs text-slate-500 mb-3">Atur sub-judul struk thermal dan simpan cadangan data berkala.</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-3 text-xs">
+                        <input type="text" id="struk-subjudul" onchange="simpanPengaturanStruk()" placeholder="Alamat / Sub-judul Struk (opsional)"
+                            class="px-3 py-1.5 border border-slate-300 rounded-xl">
+                        <input type="text" id="struk-footer" onchange="simpanPengaturanStruk()" placeholder="Catatan Bawah Struk (misal: Hatur Nuhun)"
+                            class="px-3 py-1.5 border border-slate-300 rounded-xl">
+                    </div>
                     <div class="flex flex-wrap gap-2">
                         <button onclick="exportJSON()" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-semibold">
                             <i class="fa-solid fa-download mr-1"></i> Download Backup JSON
@@ -253,6 +313,9 @@
                             <i class="fa-solid fa-upload mr-1"></i> Restore File JSON
                             <input type="file" accept=".json" onchange="importJSON(event)" class="hidden">
                         </label>
+                        <button onclick="tesCetakStruk()" class="px-4 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-semibold">
+                            <i class="fa-solid fa-print mr-1"></i> Tes Print Thermal
+                        </button>
                     </div>
                 </div>
 
@@ -314,6 +377,7 @@
             : null;
 
         const rupiah = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+        const angkaStruk = (n) => Number(n || 0).toLocaleString('id-ID');
 
         let state = {
             produk: JSON.parse(localStorage.getItem('gs_produk')) || [
@@ -327,8 +391,164 @@
             antrianSync: JSON.parse(localStorage.getItem('gs_antrian_sync')) || []
         };
 
+        let pengaturanStruk = JSON.parse(localStorage.getItem('gs_struk_cfg')) || {
+            ukuran: '58mm',
+            subjudul: 'Unit Usaha Ekonomi Madrasah',
+            footer: 'Terima Kasih • Hatur Nuhun'
+        };
+
         let keranjang = [];
+        let transaksiTerakhir = null;
         let sedangSync = false;
+
+        function normalisasiNomorWA(rawNo) {
+            if (!rawNo) return '';
+            let digits = String(rawNo).replace(/\D/g, '');
+            if (!digits) return '';
+            if (digits.startsWith('0')) {
+                digits = '62' + digits.slice(1);
+            } else if (digits.startsWith('8')) {
+                digits = '62' + digits;
+            }
+            return digits;
+        }
+
+        function buatTeksStruk(trx) {
+            if (!trx) return '';
+            const kembalian = trx.kembalian ?? (trx.status === 'Lunas' ? Math.max(0, (trx.bayar || 0) - (trx.total || 0)) : 0);
+            const lines = [
+                `*KOPERASI MADRASAH*`,
+                pengaturanStruk.subjudul ? `_${pengaturanStruk.subjudul}_` : '',
+                `--------------------------------`,
+                `No. Nota : ${trx.no}`,
+                `Tanggal  : ${trx.tanggal}`,
+                `Pelanggan: ${trx.pelanggan || 'Umum'}`,
+                `--------------------------------`,
+                ...(trx.items || []).map(i =>
+                    `${i.nama}\n  ${i.qty} x ${rupiah(i.jual)} = *${rupiah(i.qty * i.jual)}*`
+                ),
+                `--------------------------------`,
+                `Total Tagihan : *${rupiah(trx.total)}*`,
+                `Bayar (${trx.metode || 'Tunai'}): ${rupiah(trx.bayar)}`,
+                trx.status === 'Lunas'
+                    ? `Kembalian     : ${rupiah(kembalian)}`
+                    : `Sisa Piutang  : *${rupiah(trx.sisaPiutang ?? trx.sisa_piutang ?? 0)}*`,
+                `Status        : *${(trx.status || 'Lunas').toUpperCase()}*`,
+                `--------------------------------`,
+                pengaturanStruk.footer || 'Terima Kasih'
+            ].filter(Boolean);
+
+            return lines.join('\n');
+        }
+
+        function kirimStrukWA(trx) {
+            if (!trx) return alert('Belum ada data struk untuk dikirim.');
+            const teks = buatTeksStruk(trx);
+            let nomorTujuan = normalisasiNomorWA(trx.wa || '');
+
+            if (!nomorTujuan) {
+                const inputPrompt = prompt('Masukkan nomor WA pelanggan (contoh: 081234567890) atau kosongkan untuk pilih kontak di WhatsApp:', '');
+                if (inputPrompt === null) return;
+                nomorTujuan = normalisasiNomorWA(inputPrompt);
+            }
+
+            const url = nomorTujuan
+                ? `https://wa.me/${nomorTujuan}?text=${encodeURIComponent(teks)}`
+                : `https://wa.me/?text=${encodeURIComponent(teks)}`;
+
+            window.open(url, '_blank', 'noopener,noreferrer');
+        }
+
+        async function salinTeksStruk(trx) {
+            if (!trx) return alert('Belum ada data struk untuk disalin.');
+            const teks = buatTeksStruk(trx);
+            try {
+                await navigator.clipboard.writeText(teks);
+                alert('Teks struk berhasil disalin ke clipboard!');
+            } catch {
+                const ta = document.createElement('textarea');
+                ta.value = teks;
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+                alert('Teks struk berhasil disalin!');
+            }
+        }
+
+        function tampilkanBarStrukTerakhir(trx) {
+            transaksiTerakhir = trx;
+            const bar = document.getElementById('bar-kirim-struk-terakhir');
+            const lbl = document.getElementById('label-struk-terakhir');
+            if (bar && trx) {
+                if (lbl) lbl.innerText = `${trx.no} (${trx.pelanggan || 'Umum'})`;
+                bar.classList.remove('hidden');
+            }
+        }
+
+        function cetakUlangTerakhir() {
+            if (transaksiTerakhir) cetakStruk(transaksiTerakhir);
+        }
+
+        function terapkanUkuranThermal() {
+            const is80 = pengaturanStruk.ukuran === '80mm';
+            const lebarKertas = is80 ? '80mm' : '58mm';
+            const lebarArea = is80 ? '70mm' : '48mm';
+            const fontSize = is80 ? '12px' : '10.5px';
+
+            const styleEl = document.getElementById('thermal-page-style');
+            if (styleEl) {
+                styleEl.innerHTML = `
+                    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+                    body { font-family: 'Plus Jakarta Sans', sans-serif; }
+                    @media print {
+                        @page { size: ${lebarKertas} auto; margin: 0mm; }
+                        html, body {
+                            width: ${lebarKertas} !important;
+                            margin: 0 !important;
+                            padding: 0 !important;
+                            background: #fff !important;
+                        }
+                        body * { visibility: hidden; }
+                        #area-struk, #area-struk * { visibility: visible; }
+                        #area-struk {
+                            display: block !important;
+                            position: absolute;
+                            left: 0;
+                            top: 0;
+                            width: ${lebarArea};
+                            margin: 0 auto;
+                            padding: 2mm 1.5mm 6mm 1.5mm;
+                            font-family: 'Courier New', Courier, monospace;
+                            font-size: ${fontSize};
+                            line-height: 1.3;
+                            color: #000 !important;
+                            background: #fff !important;
+                        }
+                        .struk-garis { border-top: 1px dashed #000; margin: 4px 0; }
+                        .struk-baris { display: flex; justify-content: space-between; align-items: flex-start; gap: 4px; }
+                    }
+                `;
+            }
+
+            const selUkuran = document.getElementById('ukuran-kertas-thermal');
+            const inpSub = document.getElementById('struk-subjudul');
+            const inpFooter = document.getElementById('struk-footer');
+            if (selUkuran) selUkuran.value = pengaturanStruk.ukuran;
+            if (inpSub) inpSub.value = pengaturanStruk.subjudul || '';
+            if (inpFooter) inpFooter.value = pengaturanStruk.footer || '';
+        }
+
+        function simpanPengaturanStruk() {
+            const selUkuran = document.getElementById('ukuran-kertas-thermal');
+            const inpSub = document.getElementById('struk-subjudul');
+            const inpFooter = document.getElementById('struk-footer');
+            if (selUkuran) pengaturanStruk.ukuran = selUkuran.value;
+            if (inpSub) pengaturanStruk.subjudul = inpSub.value.trim();
+            if (inpFooter) pengaturanStruk.footer = inpFooter.value.trim();
+            localStorage.setItem('gs_struk_cfg', JSON.stringify(pengaturanStruk));
+            terapkanUkuranThermal();
+        }
 
         function setStatusCloud(teks, warnaClass) {
             const el = document.getElementById('status-cloud');
@@ -604,6 +824,7 @@
             keranjang = [];
             document.getElementById('input-bayar').value = '';
             document.getElementById('nama-pelanggan').value = '';
+            document.getElementById('no-wa-pelanggan').value = '';
             renderKeranjang();
         }
 
@@ -666,6 +887,7 @@
             const status = document.getElementById('status-bayar').value;
             const metode = document.getElementById('metode-bayar').value;
             const pelanggan = document.getElementById('nama-pelanggan').value.trim() || 'Umum';
+            const wa = document.getElementById('no-wa-pelanggan').value.trim();
 
             if (status === 'Lunas' && bayar < tagihan) {
                 return alert('Pembayaran kurang untuk status Lunas!');
@@ -681,21 +903,25 @@
             });
 
             const sisaPiutang = status === 'Belum Lunas' ? Math.max(0, tagihan - bayar) : 0;
+            const kembalian = status === 'Lunas' ? Math.max(0, bayar - tagihan) : 0;
             const trx = {
                 no: 'INV-' + Date.now().toString().slice(-6),
                 tanggal: new Date().toLocaleString('id-ID'),
                 pelanggan,
+                wa,
                 metode,
                 status,
                 items: [...keranjang],
                 total: tagihan,
                 modal: modalTotal,
                 bayar,
+                kembalian,
                 sisaPiutang
             };
 
             state.transaksi.unshift(trx);
             simpanState();
+            tampilkanBarStrukTerakhir(trx);
 
             await kirimAtauAntrikan({
                 tipe: 'upsert_transaksi',
@@ -715,32 +941,76 @@
         }
 
         function cetakStruk(trx) {
+            terapkanUkuranThermal();
             const area = document.getElementById('area-struk');
+            const kembalian = trx.kembalian ?? (trx.status === 'Lunas' ? Math.max(0, (trx.bayar || 0) - (trx.total || 0)) : 0);
+
             const rows = trx.items.map(i => `
-                <div style="display:flex;justify-content:space-between;">
-                    <span>${i.nama} x${i.qty}</span>
-                    <span>${(i.jual * i.qty).toLocaleString('id-ID')}</span>
+                <div style="margin-bottom:3px;">
+                    <div style="font-weight:bold;word-break:break-word;">${i.nama}</div>
+                    <div class="struk-baris">
+                        <span>${i.qty} x ${angkaStruk(i.jual)}</span>
+                        <span>${angkaStruk(i.jual * i.qty)}</span>
+                    </div>
                 </div>
             `).join('');
 
             area.innerHTML = `
-                <div style="text-align:center;border-bottom:1px dashed #000;padding-bottom:4px;margin-bottom:4px;">
-                    <strong>KOPERASI MADRASAH</strong><br>
-                    <small>${trx.tanggal}</small><br>
-                    <small>${trx.no} | Pel: ${trx.pelanggan}</small>
+                <div style="text-align:center;">
+                    <div style="font-weight:bold;font-size:12px;">KOPERASI MADRASAH</div>
+                    ${pengaturanStruk.subjudul ? `<div style="font-size:9.5px;">${pengaturanStruk.subjudul}</div>` : ''}
                 </div>
+                <div class="struk-garis"></div>
+                <div style="font-size:9.5px;">
+                    <div>No : ${trx.no}</div>
+                    <div>Tgl: ${trx.tanggal}</div>
+                    <div>Pel: ${trx.pelanggan}</div>
+                </div>
+                <div class="struk-garis"></div>
                 ${rows}
-                <div style="border-top:1px dashed #000;margin-top:4px;padding-top:4px;">
-                    <div style="display:flex;justify-content:space-between;"><strong>TOTAL</strong><strong>${rupiah(trx.total)}</strong></div>
-                    <div style="display:flex;justify-content:space-between;"><span>BAYAR (${trx.metode})</span><span>${rupiah(trx.bayar)}</span></div>
-                    <div style="display:flex;justify-content:space-between;"><span>STATUS</span><strong>${trx.status.toUpperCase()}</strong></div>
-                    ${trx.sisaPiutang > 0 ? `<div style="display:flex;justify-content:space-between;"><span>PIUTANG</span><strong>${rupiah(trx.sisaPiutang)}</strong></div>` : ''}
+                <div class="struk-garis"></div>
+                <div class="struk-baris" style="font-weight:bold;">
+                    <span>TOTAL</span>
+                    <span>Rp ${angkaStruk(trx.total)}</span>
                 </div>
-                <div style="text-align:center;margin-top:6px;"><small>Terima Kasih</small></div>
+                <div class="struk-baris">
+                    <span>BAYAR (${trx.metode})</span>
+                    <span>Rp ${angkaStruk(trx.bayar)}</span>
+                </div>
+                ${trx.status === 'Lunas'
+                    ? `<div class="struk-baris"><span>KEMBALI</span><span>Rp ${angkaStruk(kembalian)}</span></div>`
+                    : `<div class="struk-baris" style="font-weight:bold;"><span>SISA PIUTANG</span><span>Rp ${angkaStruk(trx.sisaPiutang)}</span></div>`
+                }
+                <div class="struk-baris">
+                    <span>STATUS</span>
+                    <strong>${trx.status.toUpperCase()}</strong>
+                </div>
+                <div class="struk-garis"></div>
+                <div style="text-align:center;font-size:9.5px;margin-top:4px;">
+                    ${pengaturanStruk.footer || 'Terima Kasih'}
+                </div>
             `;
             area.classList.remove('hidden');
             window.print();
             area.classList.add('hidden');
+        }
+
+        function tesCetakStruk() {
+            cetakStruk({
+                no: 'INV-TEST58',
+                tanggal: new Date().toLocaleString('id-ID'),
+                pelanggan: 'Tes Printer Thermal',
+                metode: 'Tunai',
+                status: 'Lunas',
+                items: [
+                    { nama: 'Kopi Sachet', qty: 2, jual: 3500 },
+                    { nama: 'Kitab Akhlak', qty: 1, jual: 8000 }
+                ],
+                total: 15000,
+                bayar: 20000,
+                kembalian: 5000,
+                sisaPiutang: 0
+            });
         }
 
         // TRANSAKSI & PIUTANG
@@ -757,7 +1027,7 @@
             list.innerHTML = data.map(t => `
                 <div class="py-3 flex flex-wrap justify-between items-center gap-2">
                     <div>
-                        <div class="flex items-center gap-2">
+                        <div class="flex items-center gap-2 flex-wrap">
                             <span class="font-bold text-sm text-slate-800">${t.no}</span>
                             <span class="text-xs px-2 py-0.5 rounded-full font-semibold ${t.status === 'Lunas' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">${t.status}</span>
                             <span class="text-xs text-slate-500">• ${t.pelanggan}</span>
@@ -767,9 +1037,11 @@
                     <div class="text-right">
                         <div class="font-bold text-sm text-slate-900">${rupiah(t.total)}</div>
                         ${t.sisaPiutang > 0 ? `<div class="text-xs text-rose-600 font-semibold">Sisa: ${rupiah(t.sisaPiutang)}</div>` : ''}
-                        <div class="flex gap-2 justify-end mt-1">
-                            ${t.status === 'Belum Lunas' ? `<button onclick="lunasiPiutang('${t.no}')" class="text-xs bg-emerald-600 text-white px-2 py-0.5 rounded font-semibold">Lunasi</button>` : ''}
-                            <button onclick="cetakUlang('${t.no}')" class="text-xs text-slate-600 underline">Struk</button>
+                        <div class="flex gap-1.5 justify-end mt-1.5 flex-wrap">
+                            ${t.status === 'Belum Lunas' ? `<button onclick="lunasiPiutang('${t.no}')" class="text-xs bg-emerald-600 hover:bg-emerald-700 text-white px-2 py-0.5 rounded font-semibold">Lunasi</button>` : ''}
+                            <button onclick="kirimStrukWA(state.transaksi.find(x => x.no === '${t.no}'))" class="text-xs bg-green-600 hover:bg-green-700 text-white px-2 py-0.5 rounded font-semibold"><i class="fa-brands fa-whatsapp mr-0.5"></i>WA</button>
+                            <button onclick="salinTeksStruk(state.transaksi.find(x => x.no === '${t.no}'))" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-2 py-0.5 rounded font-semibold border">Salin</button>
+                            <button onclick="cetakUlang('${t.no}')" class="text-xs text-slate-600 underline px-1">Struk</button>
                         </div>
                     </div>
                 </div>
@@ -1001,6 +1273,8 @@
             }
 
             keranjang = [];
+            transaksiTerakhir = null;
+            document.getElementById('bar-kirim-struk-terakhir').classList.add('hidden');
             simpanState();
             tutupPanelResetAman();
             renderKatalog();
@@ -1047,6 +1321,7 @@
             reader.readAsText(file);
         }
 
+        terapkanUkuranThermal();
         renderKatalog();
         renderKeranjang();
         updateIndikatorStatus();
