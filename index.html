@@ -261,8 +261,8 @@
     <script>
         const SUPABASE_URL = 'https://lawtdflslurqeyztazef.supabase.co';
         const SUPABASE_ANON_KEY = 'sb_publishable_vKYX0GSkVkwmqJjkPpaaNA_uzrrP9W_';
-        const sb = (SUPABASE_ANON_KEY && !SUPABASE_ANON_KEY.includes('sb_publishable_vKYX0GSkVkwmqJjkPpaaNA_uzrrP9W_'))
-            ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+        const sb = (SUPABASE_URL && SUPABASE_ANON_KEY && SUPABASE_ANON_KEY.trim().length > 10)
+            ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY.trim())
             : null;
 
         const rupiah = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
@@ -293,6 +293,21 @@
             localStorage.setItem('gs_kas', JSON.stringify(state.kas));
         }
 
+        function payloadTransaksi(t) {
+            return {
+                no: t.no,
+                tanggal: t.tanggal,
+                pelanggan: t.pelanggan || 'Umum',
+                metode: t.metode || 'Tunai',
+                status: t.status || 'Lunas',
+                items: t.items || [],
+                total: Number(t.total || 0),
+                modal: Number(t.modal || 0),
+                bayar: Number(t.bayar || 0),
+                sisa_piutang: Number(t.sisaPiutang ?? t.sisa_piutang ?? 0)
+            };
+        }
+
         async function muatDataOnline() {
             if (!sb) {
                 setStatusCloud('Mode Lokal (Key belum diisi)', 'text-amber-300');
@@ -309,14 +324,27 @@
                     throw new Error('Gagal memuat tabel Supabase');
                 }
 
-                if (resProd.data && resProd.data.length > 0) state.produk = resProd.data;
-                if (resTrx.data) {
+                // Jika cloud masih kosong tapi lokal sudah ada data, unggah data lokal ke cloud
+                if ((!resProd.data || resProd.data.length === 0) && state.produk.length > 0) {
+                    await sb.from('gs_produk').upsert(state.produk);
+                } else if (resProd.data && resProd.data.length > 0) {
+                    state.produk = resProd.data;
+                }
+
+                if ((!resTrx.data || resTrx.data.length === 0) && state.transaksi.length > 0) {
+                    await sb.from('gs_transaksi').upsert(state.transaksi.map(payloadTransaksi));
+                } else if (resTrx.data) {
                     state.transaksi = resTrx.data.map(t => ({
                         ...t,
                         sisaPiutang: Number(t.sisa_piutang || 0)
                     }));
                 }
-                if (resKas.data) state.kas = resKas.data;
+
+                if ((!resKas.data || resKas.data.length === 0) && state.kas.length > 0) {
+                    await sb.from('gs_kas').upsert(state.kas);
+                } else if (resKas.data) {
+                    state.kas = resKas.data;
+                }
 
                 simpanState();
                 setStatusCloud('Online • Tersinkron Supabase', 'text-emerald-400');
@@ -485,18 +513,11 @@
             simpanState();
 
             if (sb) {
-                await sb.from('gs_transaksi').upsert({
-                    no: trx.no,
-                    tanggal: trx.tanggal,
-                    pelanggan: trx.pelanggan,
-                    metode: trx.metode,
-                    status: trx.status,
-                    items: trx.items,
-                    total: trx.total,
-                    modal: trx.modal,
-                    bayar: trx.bayar,
-                    sisa_piutang: trx.sisaPiutang
-                });
+                const { error: errTrx } = await sb.from('gs_transaksi').upsert(payloadTransaksi(trx));
+                if (errTrx) {
+                    console.error('Gagal simpan transaksi ke Supabase:', errTrx);
+                    alert('Transaksi tersimpan lokal, tetapi gagal kirim ke Supabase: ' + errTrx.message);
+                }
                 if (produkTerdampak.length > 0) {
                     await sb.from('gs_produk').upsert(produkTerdampak);
                 }
